@@ -23,8 +23,9 @@ PROCESSED = ROOT / "data" / "processed"
 DOCS = ROOT / "docs"
 UNIVERSE_CSV = ROOT / "config" / "universe.csv"
 
-START_DATE = os.getenv("START_DATE", "2004-01-01")
-END_DATE = os.getenv("END_DATE", "2025-12-31")
+# Window agreed at the Oct 21 checkpoint: 10 pilot tickers, 2018 to 2024.
+START_DATE = os.getenv("START_DATE", "2018-01-01")
+END_DATE = os.getenv("END_DATE", "2024-12-31")
 WRDS_USERNAME = os.getenv("WRDS_USERNAME", "").strip()
 SEC_USER_AGENT = os.getenv("SEC_USER_AGENT", "").strip()
 

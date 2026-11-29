@@ -1,13 +1,24 @@
 # Integration area targets. Included by the root Makefile.
-.PHONY: integration-pull integration-build
+.PHONY: integration-pull integration-links integration-build integration-db
+
+# Date that resolves each pilot ticker to one CRSP permno. Override with: make integration-links ANCHOR=2024-06-28
+ANCHOR ?= 2024-06-28
 
 # Raw pull of the ID link tables from WRDS into data/raw/integration. Needs login and Duo.
 integration-pull:
-	$(PY) -m src.integration.pull_links
+	$(PY) -m src.integration.pull_links --anchor $(ANCHOR)
 
-# Offline: build the ID crosswalk as of a date. Override with: make integration-build AS_OF=2020-01-02
+# Offline: security and security_links, every ID with the dates it was valid. Other areas join through these.
+integration-links:
+	$(PY) -m src.integration.security_links --anchor $(ANCHOR)
+
+# Offline: ID crosswalk as of one date, for a quick look. Override with: make integration-build AS_OF=2020-01-02
 AS_OF ?= 2024-06-28
 integration-build:
 	$(PY) -m src.integration.crosswalk --as-of $(AS_OF)
 
-AREA_ALL += integration-build
+# Offline: the SQLite database from the processed tables, with row count and key checks.
+integration-db: integration-links earnings-events
+	$(PY) -m src.integration.build_db
+
+AREA_ALL += integration-links integration-build integration-db

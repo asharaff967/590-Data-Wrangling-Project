@@ -10,19 +10,29 @@ from __future__ import annotations
 
 import argparse
 
+import pandas as pd
+
 from ..common import config
 from ..common.io_utils import save_raw, sql_list
 from ..common.wrds_conn import connect
+from .security_links import resolve_universe
 
 AREA = "integration"
 
 
-def pull_links(db, tickers: list[str], force: bool) -> None:
-    names_sql = f"select * from crsp.stocknames where ticker in {sql_list(tickers)}"
+def pull_links(db, tickers: list[str], anchor: pd.Timestamp, force: bool) -> None:
+    # Step 1: which permno held each pilot ticker on the anchor date. A ticker can belong to several
+    # companies over time (META was Metatec, then an ETF), so this lookup is not the final name list.
+    lookup_sql = f"select * from crsp.stocknames where ticker in {sql_list(tickers)}"
+    lookup = db.raw_sql(lookup_sql, date_cols=["namedt", "nameenddt"])
+    save_raw(lookup, "crsp_stocknames_ticker_lookup", AREA, lookup_sql, force)
+    permnos = sorted(resolve_universe(lookup, tickers, anchor)["permno"])
+
+    # Step 2: the full name history of those permnos, which also brings back earlier tickers (FB).
+    names_sql = f"select * from crsp.stocknames where permno in {sql_list(permnos)}"
     names = db.raw_sql(names_sql, date_cols=["namedt", "nameenddt"])
     print(f"CRSP stocknames rows: {len(names)}")
     save_raw(names, "crsp_stocknames_pilot", AREA, names_sql, force)
-    permnos = sorted(names["permno"].dropna().astype(int).unique())
 
     op_sql = f"select * from wrdsapps.opcrsphist where permno in {sql_list(permnos)}"
     op = db.raw_sql(op_sql, date_cols=["sdate", "edate"])
@@ -52,6 +62,7 @@ def pull_links(db, tickers: list[str], force: bool) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--anchor", default="2024-06-28", help="date that resolves each pilot ticker to a permno")
     parser.add_argument("--force", action="store_true", help="replace existing raw files")
     args = parser.parse_args()
 
@@ -59,7 +70,7 @@ def main() -> None:
     print(f"Universe: {', '.join(tickers)}")
     db = connect()
     try:
-        pull_links(db, tickers, args.force)
+        pull_links(db, tickers, pd.Timestamp(args.anchor), args.force)
     finally:
         db.close()
 

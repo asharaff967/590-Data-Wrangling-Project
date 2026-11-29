@@ -1,0 +1,3 @@
+gvkey,cik,valid_from,valid_to,source,note
+004503,0000034088,,2026-06-30,SEC submissions API checked 2026-11-04,"Exxon Mobil Corp. Last Item 2.02 8-K in the API's recent filings is 2026-05-01."
+004503,0002115436,2026-07-01,,SEC submissions API checked 2026-11-04,"ExxonMobil Holdings Corp. Its first filing on EDGAR is dated 2026-07-01. comp.company now gives this CIK."
