@@ -9,8 +9,8 @@ sometimes file minutes or hours after releasing, so treat it as a check, not the
 press release text (Exhibit 99.1) is what the LLM step should read.
 
 SEC rules: send a real User-Agent (SEC_USER_AGENT in .env) and stay under 10 requests a second.
-The ticker to CIK map only covers current tickers. Historical tickers need the Compustat cik
-through src/integration/crosswalk.py.
+CIKs come from data/processed/integration/security_links.csv with the dates each was valid. The SEC
+ticker file only knows today's CIK, which for XOM is a holding company that filed nothing before 2026.
 
 Raw JSON is cached in data/raw/earnings/edgar so reruns do not hit the SEC. Use --refresh to refetch.
 """
@@ -26,6 +26,7 @@ import requests
 from ..common import config
 from ..common.io_utils import write_processed
 from ..common.timing import classify_timing
+from ..integration.security_links import FAR_FUTURE, load_links
 
 AREA = "earnings"
 SEC_DATA = "https://data.sec.gov"
@@ -55,11 +56,6 @@ def get_json_cached(url: str, cache_name: str, refresh: bool = False) -> dict:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data))
     return data
-
-
-def ticker_to_cik(refresh: bool = False) -> dict[str, str]:
-    data = get_json_cached(f"{SEC_WWW}/files/company_tickers.json", "company_tickers.json", refresh)
-    return {v["ticker"].upper(): str(v["cik_str"]).zfill(10) for v in data.values()}
 
 
 def all_filings(cik: str, refresh: bool = False) -> pd.DataFrame:
@@ -102,25 +98,42 @@ def earnings_8ks(filings: pd.DataFrame, cik: str, start: str, end: str) -> pd.Da
     return out[mask].sort_values("filing_date")[cols].reset_index(drop=True)
 
 
+# A quarter that ends inside the window is announced up to about three months later
+# (Q4 2024 results come out in early 2025), so filings are searched a little past the end.
+FILING_LAG_DAYS = 120
+
+
+def cik_periods(links: pd.DataFrame, security: pd.DataFrame, start: str, end: str) -> pd.DataFrame:
+    """Each pilot ticker's primary CIKs, clipped to the window plus the filing lag."""
+    cik = links[(links["id_type"] == "cik") & (links["is_primary"] == 1)].merge(security, on="permno")
+    out = pd.DataFrame({
+        "ticker": cik["pilot_ticker"], "cik": cik["id_value"].str.zfill(10),
+        "start": cik["valid_from"].clip(lower=pd.Timestamp(start)),
+        "end": cik["valid_to"].fillna(FAR_FUTURE).clip(upper=pd.Timestamp(end) + pd.DateOffset(days=FILING_LAG_DAYS)),
+    })
+    return out[out["start"] <= out["end"]].sort_values(["ticker", "start"]).reset_index(drop=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--tickers", nargs="*", help="default: config/universe.csv")
+    parser.add_argument("--tickers", nargs="*", help="default: every ticker in security.csv")
     parser.add_argument("--start", default=config.START_DATE)
     parser.add_argument("--end", default=config.END_DATE)
     parser.add_argument("--refresh", action="store_true", help="refetch instead of using the cache")
     args = parser.parse_args()
 
-    tickers = [t.upper() for t in args.tickers] if args.tickers else config.load_universe()
-    cik_map = ticker_to_cik(args.refresh)
+    security = pd.read_csv(config.processed_dir("integration") / "security.csv")
+    periods = cik_periods(load_links(), security, args.start, args.end)
+    if args.tickers:
+        periods = periods[periods["ticker"].isin([t.upper() for t in args.tickers])]
+    missing = sorted(set(security["pilot_ticker"]) - set(periods["ticker"]))
+    if missing and not args.tickers:
+        print(f"No CIK in the window for: {', '.join(missing)}")
     frames = []
-    for ticker in tickers:
-        cik = cik_map.get(ticker)
-        if not cik:
-            print(f"{ticker}: no CIK in the SEC ticker file (renamed or delisted?), skipping")
-            continue
-        found = earnings_8ks(all_filings(cik, args.refresh), cik, args.start, args.end)
-        found["ticker"] = ticker
-        print(f"{ticker}: {len(found)} earnings 8K filings")
+    for p in periods.itertuples():
+        found = earnings_8ks(all_filings(p.cik, args.refresh), p.cik, p.start.date().isoformat(), p.end.date().isoformat())
+        found["ticker"] = p.ticker
+        print(f"{p.ticker} (CIK {p.cik}, {p.start.date()} to {p.end.date()}): {len(found)} earnings 8K filings")
         frames.append(found)
     if not frames:
         raise SystemExit("Nothing found.")
