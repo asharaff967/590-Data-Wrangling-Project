@@ -1,6 +1,6 @@
 -- Final tables of the Group 2 dataset. Dates are ISO text (YYYY-MM-DD). Times of day are US Eastern.
 -- Every fact table links to security on permno, the CRSP permanent security id.
--- option_daily is not created yet: its OptionMetrics columns are still to be confirmed on the first pull.
+-- Option data is kept around each earnings event (option_event_window), not for every day.
 
 -- Dimension. Grain: one row per permno.
 CREATE TABLE security (
@@ -66,4 +66,29 @@ CREATE TABLE earnings_events (
     timing_source           TEXT NOT NULL,
     status                  TEXT NOT NULL,  -- Compustat and I/B/E/S agreement
     PRIMARY KEY (permno, period_end)
+);
+
+-- Fact. Grain: one row per permno, fiscal quarter and trading day from 10 before to 10 after day 0.
+-- Day 0 is the first session that can react: the announcement day for BMO, the next day for AMC.
+-- Built by the options area (docs/contracts/options.md) from OptionMetrics.
+CREATE TABLE option_event_window (
+    permno          INTEGER NOT NULL REFERENCES security (permno),
+    period_end      TEXT NOT NULL,
+    rel_day         INTEGER,          -- NULL only when status = no_timing
+    date            TEXT,
+    day0_date       TEXT,
+    final_date      TEXT,
+    final_timing    TEXT NOT NULL,
+    secid           INTEGER,          -- OptionMetrics secid valid on final_date
+    close           REAL,
+    ret             REAL,
+    iv30_call       REAL,             -- 30 day standardized at-the-money implied vol
+    iv30_put        REAL,
+    iv30            REAL,
+    n_quotes        INTEGER NOT NULL, -- near-the-money quotes behind med_rel_spread
+    med_rel_spread  REAL,             -- median (offer - bid) / mid
+    opt_volume      REAL,
+    status          TEXT NOT NULL,    -- ok, no_iv, no_quotes, no_iv_no_quotes, no_timing
+    PRIMARY KEY (permno, period_end, rel_day),
+    FOREIGN KEY (permno, period_end) REFERENCES earnings_events (permno, period_end)
 );

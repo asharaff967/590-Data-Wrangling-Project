@@ -37,7 +37,7 @@ Known cases: META held its ticker only from 2022 (FB before) and the ticker META
 
 ## group2_options_dataset.sqlite
 
-The delivered database, built by `make integration-db` from `src/integration/schema.sql`. Tables: security, security_links, earnings_events, and stock_daily once the stocks area has written `data/processed/stocks/<start>_<end>/stock_daily.csv`. option_daily is added when its OptionMetrics columns are confirmed. The build stops if a row count differs from its CSV, a key is duplicated, or a fact row points to a permno not in security. Example queries are in `src/integration/queries.sql` and run on every build.
+The delivered database, built by `make integration-db` from `src/integration/schema.sql`. Tables: security, security_links, earnings_events, option_event_window (from the options area, see options.md), and stock_daily once the stocks area has written `data/processed/stocks/<start>_<end>/stock_daily.csv`. Option data is kept for trading days -10 to +10 around each earnings event, not for every day. The build stops if a row count differs from its CSV, a key is duplicated, or a fact row points to a permno not in security. Example queries are in `src/integration/queries.sql` and run on every build.
 
 ## crosswalk_asof.csv
 
