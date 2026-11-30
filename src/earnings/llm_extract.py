@@ -12,7 +12,8 @@ The model only sees the release text. It is not given the EDGAR filing time, so 
 independent source we can compare against EDGAR and I/B/E/S.
 
 Paid calls are kept apart from the offline build, like a WRDS pull: raw API responses go to
-data/raw/earnings/llm/ and are never overwritten, and make all only runs build. Every call's tokens
+data/raw/earnings/llm/ and are never overwritten, and make all only runs build. That folder is
+committed to git (an exception to the raw data rule), so teammates do not pay for the calls again. Every call's tokens
 and cost are written to llm_calls.csv, as the course asks for the cost of every paid call.
 Needs ANTHROPIC_API_KEY in .env for the paid commands.
 """
@@ -295,7 +296,7 @@ def cmd_build(args) -> None:
     results = sorted(folder.glob("results_*.jsonl"))
     if not results:
         print(f"No LLM results in {folder}, so llm_timing.csv is not built. "
-              "Ask Xueyun for data/raw/earnings/llm, or run the paid pilot, submit and collect steps.")
+              "It is committed to git, so pull main, or run the paid pilot, submit and collect steps.")
         return
     batch_rows = [row for p in results for row in read_jsonl(p)]
     timing, calls = build_tables(load_releases(), batch_rows, read_jsonl(folder / "pilot_results.jsonl"))

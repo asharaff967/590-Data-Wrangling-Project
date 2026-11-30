@@ -80,7 +80,7 @@ Join keys: `permno` and `period_end`. Rows of earnings_dates_compare.csv with no
 
 ## llm_timing.csv
 
-Owner: Xueyun. Code: `src/earnings/llm_extract.py`. Paid step `make earnings-llm-pull` (Anthropic Message Batch, raw answers in data/raw/earnings/llm), offline step `make earnings-llm` (part of make all, skips with a message when there are no raw answers).
+Owner: Xueyun. Code: `src/earnings/llm_extract.py`. Paid step `make earnings-llm-pull` (Anthropic Message Batch, raw answers in data/raw/earnings/llm, committed to git), offline step `make earnings-llm` (part of make all, skips with a message when there are no raw answers).
 
 One row per row of `edgar_releases.csv`, none dropped. earnings_events.csv joins it on `accession` and uses only accession, llm_date and llm_timing. The model sees only the release text, not the EDGAR filing time, so it is an independent source.
 
