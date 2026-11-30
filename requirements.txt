@@ -5,3 +5,4 @@ python-dotenv>=1.0
 tzdata
 pytest>=8.0
 matplotlib>=3.8
+anthropic>=2.14

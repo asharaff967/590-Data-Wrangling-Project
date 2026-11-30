@@ -18,8 +18,19 @@ earnings-edgar: integration-links
 earnings-releases: earnings-edgar
 	$(PY) -m src.earnings.releases
 
+# PAID (Anthropic API, needs ANTHROPIC_API_KEY): pilot to measure cost, then one Message Batch of every
+# release. Raw answers go to data/raw/earnings/llm. Not part of make all.
+earnings-llm-pull: earnings-releases
+	$(PY) -m src.earnings.llm_extract pilot --n 5
+	$(PY) -m src.earnings.llm_extract submit
+	$(PY) -m src.earnings.llm_extract collect
+
+# Offline: raw LLM answers to llm_timing.csv and llm_calls.csv. Skips with a message if there are none.
+earnings-llm: earnings-releases
+	$(PY) -m src.earnings.llm_extract build
+
 # Offline: one row per company and fiscal quarter with the final date and timing.
-earnings-events: earnings-build earnings-edgar
+earnings-events: earnings-build earnings-edgar earnings-llm
 	$(PY) -m src.earnings.events
 
-AREA_ALL += earnings-build earnings-edgar earnings-releases earnings-events
+AREA_ALL += earnings-build earnings-edgar earnings-releases earnings-llm earnings-events

@@ -10,6 +10,10 @@ data/raw/*
 data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
+# Exception: the paid LLM answers are small, public and costly to redo, so they are committed.
+!data/raw/earnings/
+data/raw/earnings/*
+!data/raw/earnings/llm/
 
 # Stocks pilot/history roots may contain nested raw, processed and audit evidence.
 /data/stocks_*/

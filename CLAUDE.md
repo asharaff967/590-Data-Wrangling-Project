@@ -20,7 +20,7 @@ Project: FINTECH 590 group project, Group 2. A backtest ready historical options
 
 ## Conventions
 
-* Raw data in data/raw is immutable and never committed. Processed data is rebuilt by make, never edited by hand. The final dataset goes to the course Box folder.
+* Raw data in data/raw is immutable and never committed. One exception: data/raw/earnings/llm (the paid LLM answers, no licensed data, under 400 KB) is committed so everyone's make all gets llm_timing.csv without paying again. Processed data is rebuilt by make, never edited by hand. The final dataset goes to the course Box folder.
 * Every stage runs from the Makefile. `make all` must rebuild processed tables from raw on a clean checkout.
 * Secrets (WRDS username, SEC user agent) live in .env, which is gitignored. Never print or commit them.
 * Join on dated link tables, never on ticker alone. Tickers get reused and renamed. CRSP permno is the hub, see src/integration/crosswalk.py.
