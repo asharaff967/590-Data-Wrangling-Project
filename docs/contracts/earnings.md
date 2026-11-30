@@ -78,12 +78,32 @@ Join keys: `permno` and `period_end`. Rows of earnings_dates_compare.csv with no
 | timing_source | ibes when its time is known and on final_date, else edgar_acceptance when the filing is on final_date, else none |
 | status | Compustat and I/B/E/S agreement, from earnings_dates_compare.csv |
 
-## llm_timing.csv (input expected from the LLM step)
+## llm_timing.csv
 
-One row per EDGAR filing the LLM read. earnings_events.csv joins it on `accession` and stops if a column is missing.
+Owner: Xueyun. Code: `src/earnings/llm_extract.py`. Paid step `make earnings-llm-pull` (Anthropic Message Batch, raw answers in data/raw/earnings/llm), offline step `make earnings-llm` (part of make all, skips with a message when there are no raw answers).
+
+One row per row of `edgar_releases.csv`, none dropped. earnings_events.csv joins it on `accession` and uses only accession, llm_date and llm_timing. The model sees only the release text, not the EDGAR filing time, so it is an independent source.
+
+Join key: `accession`.
 
 | Column | Meaning |
 | --- | --- |
-| accession | EDGAR accession number, as in edgar_releases.csv |
-| llm_date | Announcement date the LLM read from the release, YYYY-MM-DD |
-| llm_timing | BMO, DURING, AMC or UNKNOWN |
+| accession, ticker, filing_date | Copied from edgar_releases.csv |
+| llm_date | Date the release was issued, as stated in its text, YYYY-MM-DD. Empty when the text gives no date. |
+| llm_timing | BMO, DURING, AMC or UNKNOWN, relative to 9:30 to 16:00 US Eastern on llm_date |
+| timing_basis | explicit_time (the text states the release time), conference_call (inferred from a same day call: before 12:00 ET means BMO, so a 9:30 ET call is BMO; 16:00 ET or later means AMC), none |
+| call_time_et | Start of that same day call in US Eastern, HH:MM. Empty when none. A call time, not a release time: do not pass it to `classify_timing`, which treats 9:30 as DURING. |
+| is_earnings_release | False for releases that are not results, for example TSLA delivery figures |
+| evidence | Short quotes from the release that support the answer, for the hand check |
+| extract_status | extracted, no_date (answered but the text gives no date), refused, truncated, parse_error, invalid_value, api_errored, api_expired, api_canceled, no_text, not_sent |
+| model, prompt_version | Which model and prompt produced the answer |
+
+## llm_calls.csv
+
+One row per paid API call (pilot and batch), for the cost record in docs/ai_log.md.
+
+| Column | Meaning |
+| --- | --- |
+| accession, mode, model | Release, pilot (live call) or batch, model id |
+| input_tokens, output_tokens | From the API usage field. Output includes the model's thinking. |
+| cost_usd | At the prices in llm_extract.py, half price for batch calls |
