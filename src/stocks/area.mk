@@ -12,6 +12,9 @@ stocks-build:
 stocks-test:
 	$(PY) -m pytest -q tests/stocks
 
+# Load the rebuilt stock table when assembling the shared SQLite database.
+integration-db: stocks-build
+
 AREA_ALL += stocks-build
 
 # Explicit audit stage: reads an existing pull/build; never invokes either stage.
