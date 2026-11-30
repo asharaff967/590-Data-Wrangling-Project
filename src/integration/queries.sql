@@ -32,3 +32,14 @@ FROM earnings_events AS e
 JOIN security AS s ON s.permno = e.permno
 JOIN stock_daily AS d ON d.permno = e.permno AND d.date = e.final_date
 ORDER BY s.pilot_ticker, e.final_date;
+
+-- name: iv_drop_by_company_and_timing
+-- Average 30 day implied vol on the last close before the news (day -1) and on day 0, per company.
+SELECT s.pilot_ticker, o.final_timing, COUNT(DISTINCT o.period_end) AS events,
+       ROUND(AVG(CASE WHEN o.rel_day = -1 THEN o.iv30 END), 4) AS iv_day_minus_1,
+       ROUND(AVG(CASE WHEN o.rel_day = 0 THEN o.iv30 END), 4) AS iv_day_0
+FROM option_event_window AS o
+JOIN security AS s ON s.permno = o.permno
+WHERE o.rel_day IN (-1, 0) AND o.status = 'ok'
+GROUP BY s.pilot_ticker, o.final_timing
+ORDER BY s.pilot_ticker;
