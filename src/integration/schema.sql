@@ -92,3 +92,30 @@ CREATE TABLE option_event_window (
     PRIMARY KEY (permno, period_end, rel_day),
     FOREIGN KEY (permno, period_end) REFERENCES earnings_events (permno, period_end)
 );
+
+-- Fact. Grain: one row per option quote (optionid) on a trading day of an event window.
+-- These are the quotes behind option_event_window.med_rel_spread: used_in_spread = 1 marks the ones that enter it
+-- (|delta| 0.40 to 0.60, 7 to 60 days to expiry, bid > 0, offer > bid), the others are kept so the filter can be changed.
+-- From OptionMetrics opprcd, pulled for |delta| 0.35 to 0.65 and 1 to 60 days to expiry.
+-- strike_price is in 1000ths of a dollar, as OptionMetrics stores it. best_bid and best_offer are the closing quote.
+CREATE TABLE option_quotes (
+    permno           INTEGER NOT NULL,
+    period_end       TEXT NOT NULL,
+    rel_day          INTEGER NOT NULL,
+    date             TEXT NOT NULL,
+    optionid         INTEGER NOT NULL,
+    exdate           TEXT NOT NULL,
+    cp_flag          TEXT NOT NULL CHECK (cp_flag IN ('C', 'P')),
+    strike_price     REAL NOT NULL,
+    best_bid         REAL NOT NULL,
+    best_offer       REAL NOT NULL,
+    volume           REAL,
+    open_interest    REAL,
+    impl_volatility  REAL,
+    delta            REAL,
+    dte              INTEGER NOT NULL,   -- calendar days from date to exdate
+    rel_spread       REAL,               -- (offer - bid) / mid, empty when mid is 0
+    used_in_spread   INTEGER NOT NULL CHECK (used_in_spread IN (0, 1)),
+    PRIMARY KEY (permno, period_end, rel_day, optionid),
+    FOREIGN KEY (permno, period_end, rel_day) REFERENCES option_event_window (permno, period_end, rel_day)
+);
