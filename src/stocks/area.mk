@@ -1,10 +1,17 @@
-# A one-month starting example, not the final agreed coverage. Override explicitly.
-STOCKS_START ?= 2024-06-01
-STOCKS_END ?= 2024-06-30
+# Audited ten-stock history. From the project root, run: make stocks-pull
+STOCKS_START ?= 2004-01-01
+STOCKS_END ?= 2024-12-31
+# Historical pilot labels were resolved on June 30, 2024. Other windows
+# retain the pull CLI's end-date convention unless an anchor is supplied.
+ifeq ($(STOCKS_START)_$(STOCKS_END),2004-01-01_2024-12-31)
+STOCKS_UNIVERSE_ASOF ?= 2024-06-30
+else
+STOCKS_UNIVERSE_ASOF ?= $(STOCKS_END)
+endif
 
 .PHONY: stocks-pull stocks-build stocks-test
 stocks-pull:
-	$(PY) -m src.stocks.pull --start $(STOCKS_START) --end $(STOCKS_END)
+	$(PY) -m src.stocks.pull --start $(STOCKS_START) --end $(STOCKS_END) --universe-asof $(STOCKS_UNIVERSE_ASOF)
 
 stocks-build:
 	$(PY) -m src.stocks.build --start $(STOCKS_START) --end $(STOCKS_END)
