@@ -119,3 +119,36 @@ CREATE TABLE option_quotes (
     PRIMARY KEY (permno, period_end, rel_day, optionid),
     FOREIGN KEY (permno, period_end, rel_day) REFERENCES option_event_window (permno, period_end, rel_day)
 );
+
+-- Fact. Grain: one row per permno, fiscal quarter and trading day, -10 to +10.
+-- The at-the-money straddle chosen on day -1 (first expiry after day 0, strike nearest the close),
+-- followed by OptionMetrics optionid so the same two contracts are priced on every day.
+CREATE TABLE option_event_straddle (
+    permno          INTEGER NOT NULL REFERENCES security (permno),
+    period_end      TEXT NOT NULL,
+    rel_day         INTEGER NOT NULL,
+    date            TEXT NOT NULL,
+    close           REAL,
+    ret             REAL,
+    final_timing    TEXT NOT NULL,
+    exdate          TEXT NOT NULL,
+    strike          REAL NOT NULL,
+    call_optionid   INTEGER NOT NULL,
+    put_optionid    INTEGER NOT NULL,
+    call_bid        REAL,
+    call_offer      REAL,
+    call_iv         REAL,
+    call_volume     REAL,
+    call_cfadj      REAL,
+    put_bid         REAL,
+    put_offer       REAL,
+    put_iv          REAL,
+    put_volume      REAL,
+    put_cfadj       REAL,
+    straddle_bid    REAL,
+    straddle_offer  REAL,
+    straddle_mid    REAL,
+    status          TEXT NOT NULL,    -- ok, not_quoted, zero_bid, split_adjusted, expired
+    PRIMARY KEY (permno, period_end, rel_day),
+    FOREIGN KEY (permno, period_end) REFERENCES earnings_events (permno, period_end)
+);

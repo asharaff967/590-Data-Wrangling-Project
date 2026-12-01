@@ -52,3 +52,16 @@ JOIN earnings_events AS e ON e.permno = o.permno AND e.period_end = o.period_end
 WHERE o.used_in_spread = 1 AND o.rel_day IN (-1, 0)
 GROUP BY e.final_timing, o.rel_day
 ORDER BY e.final_timing, o.rel_day;
+
+-- name: short_straddle_through_earnings
+-- Short at-the-money straddle from the day -1 close to the day 0 close, at the midpoint and at real fills.
+SELECT s.pilot_ticker, a.final_timing, COUNT(*) AS events,
+       ROUND(AVG((a.straddle_mid - b.straddle_mid) / a.straddle_mid), 4) AS mean_pnl_midpoint,
+       ROUND(AVG((a.straddle_bid - b.straddle_offer) / a.straddle_mid), 4) AS mean_pnl_real_fills
+FROM option_event_straddle AS a
+JOIN option_event_straddle AS b
+  ON b.permno = a.permno AND b.period_end = a.period_end AND b.rel_day = 0
+JOIN security AS s ON s.permno = a.permno
+WHERE a.rel_day = -1 AND a.status = 'ok' AND b.status = 'ok'
+GROUP BY s.pilot_ticker, a.final_timing
+ORDER BY s.pilot_ticker;

@@ -14,6 +14,7 @@ A SQLite database, `data/processed/integration/group2_options_dataset.sqlite` (a
 | security_links | dimension | one row per ID and the dates it was valid | 69 |
 | earnings_events | fact | one row per company and fiscal quarter | 280 |
 | option_event_window | fact | one row per event and trading day, -10 to +10 | 5,880 |
+| option_event_straddle | fact | the day -1 at-the-money straddle of each event, priced every day -10 to +10 | 5,880 |
 | stock_daily | fact | one row per company and trading day | 0 until Loki's stocks branch is merged |
 
 Scope: 10 S&P 500 stocks (AAPL, MSFT, JPM, XOM, JNJ, PG, KO, WMT, TSLA, META), fiscal quarters 2018 to 2024. Announcements run from Feb 2018 to Feb 2025, and the option windows from 2018-02-05 to 2025-02-26.
@@ -49,14 +50,34 @@ Figure: `docs/figures/so_what_earnings_options.png`. Full numbers: `data/process
 2. **Getting the time of day wrong puts the event on the wrong day.** For AMC events the announcement date is day -1. On that date the stock moves 1.82% on average, barely more than an ordinary day (1.56%). On the real reaction day it moves 6.08%. The reaction day has the bigger move in 77% of the 112 AMC events. A backtest that dates the event by the announcement date alone misses the move and the vol drop.
 3. **Midpoint fills understate the cost.** The median bid-ask spread of near-the-money options is 1.8% of the price on an ordinary day for the AMC names, and 2.7% on day -1. For the BMO names it is 4.6% on an ordinary day and 5.2% on day 0. Buying on day -1 and selling on day 0 costs about 2.5% (AMC) to 5.1% (BMO) of the premium more than a backtest that fills at the midpoint.
 
+## Use cases priced with real quotes
+
+Figures: `docs/figures/trade_naive_vs_correct.png`, `trade_cost_waterfall.png`, `trade_implied_vs_actual.png`. Numbers: `data/processed/options/trades_summary.md` (`make options-trades`).
+
+The trade: sell the at-the-money straddle at the day -1 close, buy it back at the day 0 close. P&L is a share of the premium, mean per event.
+
+| | AMC, naive date (day -2 to -1) | AMC, correct date (day -1 to 0) | BMO (same either way) |
+| --- | --- | --- | --- |
+| Midpoint fills | +3.2% | -0.9% | +4.3% |
+| Real fills (bid and offer) | +1.4% | -3.2% | 0.0% |
+| Profitable after costs | 56% | 55% | 65% |
+| Worst event | -30% | -250% | -288% |
+
+1. **Dating:** with the naive date, the AMC trade never holds through the news. It shows a small gain and hides the losses on big moves. Dated correctly, it loses 3.2% on average after costs. The median event wins (+11.8%), but the losses on big moves are large (META -25.6% on average).
+2. **Costs:** the bid-ask spread takes 2.4 points of premium (AMC) and 4.3 points (BMO), which is the whole gross edge for BMO names.
+3. **Pricing:** the straddle usually prices a bigger move than happens. The actual day 0 move is bigger than implied in only 37% (AMC) and 25% (BMO) of events, but the misses are large.
+
+This replaces the earlier 30 day implied-vol proxy, which ignored the stock move and overstated the trade.
+
 ## Limitations (datasheet and brief must say these)
 
 * **Pilot only:** 10 large, very liquid stocks. Spreads for smaller S&P 500 names will be wider, so our cost numbers are a lower bound.
 * **BMO vs AMC is also tech vs non-tech here.** All four AMC names are tech (AAPL, MSFT, META, TSLA). The *which day* point does not depend on this; comparing the *size* of the two groups does.
 * **Option data covers ±10 trading days around each event only**, not every day.
+* **The straddle use case is one contract pair per event at closing quotes.** There's no hedging or margin. The implied move covers the 1 to 7 days to expiry, but the actual move covers day 0 only.
 * **30 day standardized IV spreads the event over a month,** so it understates the jump in the nearest expiry.
 * **Survivorship:** all 10 are current S&P 500 members. Point-in-time membership is in Loki's stocks work (`in_sp500` in `stock_daily`), not yet merged.
-* **LLM extraction of timing from press releases is not done yet.** `llm_status` is `pending` on all 280.
+* **LLM extraction (Xueyun, PR #8):** read all 335 releases for $4.29. Hand check of 30: date 30 of 30, timing 29 of 30. It leaves 135 timings UNKNOWN, including 38 AAPL/TSLA same-day calls it should have called AMC, so it is a cross-check, not the timing source. Details in `docs/ai_log.md`.
 * **Licensing:** derived WRDS data may not be shareable outside the course. This is still an open question in the README.
 
 ## Maintenance (datasheet)
