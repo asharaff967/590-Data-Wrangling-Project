@@ -5,7 +5,7 @@
 The database is rebuilt from scratch every time, from:
     data/processed/integration/security.csv, security_links.csv
     data/processed/earnings/earnings_events.csv
-    data/processed/options/option_event_window.csv
+    data/processed/options/option_event_window.csv, option_event_straddle.csv
     data/processed/stocks/<start>_<end>/stock_daily.csv   (loaded when the stocks area has built it)
 
 Checks that stop the build: a table's row count in the database differs from its CSV, a key is
@@ -91,6 +91,7 @@ def main() -> None:
         "security_links": pd.read_csv(config.processed_dir(AREA) / "security_links.csv", dtype={"id_value": str}),
         "earnings_events": pd.read_csv(config.processed_dir("earnings") / "earnings_events.csv"),
         "option_event_window": pd.read_csv(config.processed_dir("options") / "option_event_window.csv"),
+        "option_event_straddle": pd.read_csv(config.processed_dir("options") / "option_event_straddle.csv"),
     }
     stock_path = find_stock_daily()
     if stock_path:
