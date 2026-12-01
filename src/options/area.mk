@@ -16,3 +16,23 @@ options-so-what: options-window
 	$(PY) -m src.options.so_what
 
 AREA_ALL += options-so-what
+
+# The at-the-money straddle of each event, chosen on day -1 and followed by optionid.
+# Pull needs WRDS login and Duo. Build is offline.
+.PHONY: options-straddle-pull options-straddle
+options-straddle-pull: options-window
+	$(PY) -m src.options.straddle select
+	$(PY) -m src.options.straddle pull
+
+options-straddle: options-window
+	$(PY) -m src.options.straddle select
+	$(PY) -m src.options.straddle build
+
+AREA_ALL += options-straddle
+
+# Offline: the use cases priced with real quotes (docs/figures/trade_*.png).
+.PHONY: options-trades
+options-trades: options-straddle
+	$(PY) -m src.options.trades
+
+AREA_ALL += options-trades

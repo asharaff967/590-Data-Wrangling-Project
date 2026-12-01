@@ -18,7 +18,7 @@ integration-build:
 	$(PY) -m src.integration.crosswalk --as-of $(AS_OF)
 
 # Offline: the SQLite database from the processed tables, with row count and key checks.
-integration-db: integration-links earnings-events options-window
+integration-db: integration-links earnings-events options-window options-straddle
 	$(PY) -m src.integration.build_db
 
 AREA_ALL += integration-links integration-build integration-db
