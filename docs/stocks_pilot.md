@@ -9,6 +9,17 @@ Pilot labels in Abhi's `config/universe.csv`: **AAPL, MSFT, JPM, XOM, JNJ, PG, K
 WMT, TSLA, META**. The file was introduced in Abhi's commit `d5a3292` on Oct 6,
 2026. The code reads that file rather than maintaining a second list.
 
+## Final group database rebuild
+
+The verified stock snapshot covers 2004-01-01 through 2024-12-31. The ten pilot labels were resolved on 2024-06-30. From the project root on WRDS/Linux, use the checkout's default data directory for the shared database build. With WRDS access and the project's Python environment configured:
+
+```bash
+make stocks-pull STOCKS_START=2004-01-01 STOCKS_END=2024-12-31 STOCKS_UNIVERSE_ASOF=2024-06-30
+make stocks-build
+```
+
+Plain `make stocks-pull` selects the same dates. If the complete historical raw folder is already staged at `data/raw/stocks/wrds/2004-01-01_2024-12-31/`, skip the pull. After staging the other areas' raw inputs, run `make all` to build the shared database. The stock build verifies the manifest before loading records. The [audited snapshot](stocks_validation_2026-10-23.md) had 49,107 rows and ten distinct PERMNOs. Compare the final `stock_daily` counts with that snapshot.
+
 ## What is implemented
 
 Adaptation of the input-preserving audit approach in
