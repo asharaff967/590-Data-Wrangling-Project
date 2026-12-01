@@ -1,6 +1,6 @@
 import pandas as pd
 
-from src.options.event_window import build, find_day0
+from src.options.event_window import build, event_quotes, find_day0
 
 
 def cal(*days):
@@ -47,3 +47,18 @@ def test_unknown_timing_kept_with_status():
     out = build(*frames())
     unk = out[out["period_end"] == "2020-09-30"]
     assert len(unk) == 1 and unk.iloc[0]["status"] == "no_timing"
+
+
+def test_event_quotes_one_row_per_quote_and_flag_matches_the_spread():
+    events, links, secprd, std, quotes = frames()
+    quotes = quotes.assign(optionid=[1, 2, 3, 4], strike_price=100000.0, open_interest=1.0, impl_volatility=0.3)
+    window = build(events, links, secprd, std, quotes)
+    out = event_quotes(window, quotes)
+    assert len(out) == 4 and set(out["rel_day"]) == {-1}
+    # the zero bid and the 1 day expiry are kept, but not used in the spread
+    assert out.set_index("optionid")["used_in_spread"].to_dict() == {1: 1, 2: 1, 3: 0, 4: 0}
+    assert out.set_index("optionid")["dte"].to_dict() == {1: 22, 2: 22, 3: 22, 4: 1}
+    used = out[out["used_in_spread"] == 1]
+    spread = window.set_index(["period_end", "rel_day"]).loc[("2020-06-30", -1), "med_rel_spread"]
+    assert abs(used["rel_spread"].median() - spread) < 1e-12
+    assert len(used) == window.set_index(["period_end", "rel_day"]).loc[("2020-06-30", -1), "n_quotes"]
