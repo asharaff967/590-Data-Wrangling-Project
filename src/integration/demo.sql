@@ -14,7 +14,7 @@ ORDER BY l.id_type, l.valid_from;
 
 .print
 .print 2. The event: date and time of day from each source. I/B/E/S sets the timing; EDGAR and the LLM check it.
-SELECT e.period_end, e.final_date, e.ibes_timing, e.edgar_accepted_et, e.llm_timing, e.final_timing
+SELECT e.period_end, e.final_date, e.ibes_timing, e.edgar_timing, e.llm_timing, e.final_timing
 FROM earnings_events AS e
 JOIN security AS s ON s.permno = e.permno
 WHERE s.pilot_ticker = 'META' AND e.period_end = '2021-12-31';
