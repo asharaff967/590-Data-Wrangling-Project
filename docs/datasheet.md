@@ -12,7 +12,7 @@ Group 2, FINTECH 590 Data Wrangling, Fall 2026. Column-level detail is in `docs/
 
 ## 2. Composition
 
-A SQLite database, `group2_options_dataset.sqlite` (about 70 MB), with the schema in `src/integration/schema.sql`.
+A SQLite database, `group2_options_dataset.sqlite` (about 66 MB), with the schema in `src/integration/schema.sql`.
 
 | Table | Grain | Rows |
 | --- | --- | --- |
