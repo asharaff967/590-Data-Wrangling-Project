@@ -59,3 +59,32 @@ def test_missing_column_fails(tmp_path):
     bad["security"] = bad["security"].drop(columns=["comnam"])
     with pytest.raises(SystemExit, match="comnam"):
         build(tmp_path / "t.sqlite", bad)
+
+
+def window_and_quotes():
+    window = pd.DataFrame({
+        "permno": [1], "period_end": ["2020-03-31"], "rel_day": [0], "date": ["2020-05-01"], "day0_date": ["2020-05-01"],
+        "final_date": ["2020-04-30"], "final_timing": ["AMC"], "secid": [11], "close": [10.0], "ret": [0.01],
+        "iv30_call": [0.3], "iv30_put": [0.3], "iv30": [0.3], "n_quotes": [1], "med_rel_spread": [0.05],
+        "opt_volume": [10.0], "status": ["ok"]})
+    quotes = pd.DataFrame({
+        "permno": [1], "period_end": ["2020-03-31"], "rel_day": [0], "date": ["2020-05-01"], "optionid": [7],
+        "exdate": ["2020-05-29"], "cp_flag": ["C"], "strike_price": [10000.0], "best_bid": [1.0], "best_offer": [1.1],
+        "volume": [5.0], "open_interest": [9.0], "impl_volatility": [0.3], "delta": [0.5], "dte": [28],
+        "rel_spread": [0.0952], "used_in_spread": [1]})
+    return window, quotes
+
+
+def test_option_quotes_load_and_link_to_the_event_window(tmp_path):
+    ok = inputs()
+    ok["option_event_window"], ok["option_quotes"] = window_and_quotes()
+    counts = build(tmp_path / "t.sqlite", ok)
+    assert counts["option_quotes"] == 1
+
+
+def test_quote_for_a_day_outside_the_event_window_fails(tmp_path):
+    bad = inputs()
+    bad["option_event_window"], quotes = window_and_quotes()
+    bad["option_quotes"] = quotes.assign(rel_day=[5])
+    with pytest.raises(SystemExit, match="option_quotes"):
+        build(tmp_path / "t.sqlite", bad)

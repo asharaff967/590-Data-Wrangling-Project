@@ -4,6 +4,7 @@
 
 Output: data/processed/options/option_event_window.csv. Grain: one row per permno, fiscal quarter
 (period_end) and trading day relative to the event (rel_day, -10 to +10).
+Also data/processed/options/option_quotes.csv: the option quotes behind those rows, one row per quote.
 
 Day 0 is the first trading session in which the market can react to the news:
     BMO or DURING  the announcement date itself (or the next trading day if it fell on a holiday)
@@ -64,12 +65,16 @@ def find_day0(final_date: pd.Timestamp, timing: str, calendar: pd.DatetimeIndex)
     return pos if pos < len(calendar) else None
 
 
+def usable_for_spread(q: pd.DataFrame) -> pd.Series:
+    """True for the quotes that enter the daily spread: near the money, 7 to 60 days to expiry, bid > 0, offer > bid."""
+    dte = (q["exdate"] - q["date"]).dt.days
+    return (q["delta"].abs().between(DELTA_LOW, DELTA_HIGH) & dte.between(MIN_DTE, MAX_DTE)
+            & (q["best_bid"] > 0) & (q["best_offer"] > q["best_bid"]))
+
+
 def daily_spreads(quotes: pd.DataFrame) -> pd.DataFrame:
     """Median relative spread and volume of near-the-money quotes, per secid and date."""
-    q = quotes.copy()
-    q["dte"] = (q["exdate"] - q["date"]).dt.days
-    q = q[q["delta"].abs().between(DELTA_LOW, DELTA_HIGH) & q["dte"].between(MIN_DTE, MAX_DTE)
-          & (q["best_bid"] > 0) & (q["best_offer"] > q["best_bid"])]
+    q = quotes[usable_for_spread(quotes)].copy()
     q["rel_spread"] = (q["best_offer"] - q["best_bid"]) / ((q["best_offer"] + q["best_bid"]) / 2)
     return (q.groupby(["secid", "date"])
              .agg(n_quotes=("rel_spread", "size"), med_rel_spread=("rel_spread", "median"),
@@ -136,6 +141,36 @@ def build(events: pd.DataFrame, links: pd.DataFrame, secprd: pd.DataFrame, std: 
     return out[cols].sort_values(["permno", "period_end", "rel_day"]).reset_index(drop=True)
 
 
+QUOTE_COLS = ["permno", "period_end", "rel_day", "date", "optionid", "exdate", "cp_flag", "strike_price",
+              "best_bid", "best_offer", "volume", "open_interest", "impl_volatility", "delta", "dte",
+              "rel_spread", "used_in_spread"]
+
+
+def event_quotes(window: pd.DataFrame, quotes: pd.DataFrame) -> pd.DataFrame:
+    """The raw quotes on each trading day of an event window, one row per quote.
+
+    used_in_spread is 1 for the quotes behind option_event_window.med_rel_spread, so the spread can be
+    recomputed or filtered differently. Quotes on days outside every window are not kept.
+    """
+    w = window[window["date"].notna()][["permno", "period_end", "rel_day", "date", "secid"]].copy()
+    w["date"] = pd.to_datetime(w["date"])
+    w["secid"] = w["secid"].astype(int)
+    q = quotes.copy()
+    q["date"], q["exdate"] = pd.to_datetime(q["date"]), pd.to_datetime(q["exdate"])
+    q["secid"], q["optionid"] = q["secid"].astype(int), q["optionid"].astype("int64")
+    out = w.merge(q, on=["secid", "date"], how="inner")
+    out["dte"] = (out["exdate"] - out["date"]).dt.days
+    mid = (out["best_offer"] + out["best_bid"]) / 2
+    out["rel_spread"] = ((out["best_offer"] - out["best_bid"]) / mid).where(mid > 0)
+    out["used_in_spread"] = usable_for_spread(out).astype(int)
+    if out.duplicated(["permno", "period_end", "rel_day", "optionid"]).any():
+        raise SystemExit("option_quotes has duplicate (permno, period_end, rel_day, optionid) rows")
+    for c in ["date", "exdate"]:
+        out[c] = out[c].dt.strftime("%Y-%m-%d")
+    out["rel_day"] = out["rel_day"].astype("Int64")
+    return out[QUOTE_COLS].sort_values(["permno", "period_end", "rel_day", "optionid"]).reset_index(drop=True)
+
+
 def read_years(kind: str) -> pd.DataFrame:
     folder = config.raw_dir(AREA) / "wrds"
     files = sorted(folder.glob(YEARS_GLOB.format(kind)))
@@ -146,11 +181,14 @@ def read_years(kind: str) -> pd.DataFrame:
 
 def main() -> None:
     events = pd.read_csv(config.processed_dir("earnings") / "earnings_events.csv")
-    out = build(events, load_links(), read_years("secprd"), read_years("stdopd30"), read_years("opprcd_window"))
+    quotes = read_years("opprcd_window")
+    out = build(events, load_links(), read_years("secprd"), read_years("stdopd30"), quotes)
     path = write_processed(out, "option_event_window", AREA)
     n_events = out.groupby(["permno", "period_end"]).ngroups
     print(f"Wrote {path}: {len(out)} rows, {n_events} events")
     print(out["status"].value_counts().to_string())
+    eq = event_quotes(out, quotes)
+    print(f"Wrote {write_processed(eq, 'option_quotes', AREA)}: {len(eq)} quotes, {int(eq['used_in_spread'].sum())} used in the spread")
 
 
 if __name__ == "__main__":
