@@ -21,6 +21,7 @@ A SQLite database, `group2_options_dataset.sqlite` (about 70 MB), with the schem
 | `earnings_events` | company and fiscal quarter | 280 |
 | `option_event_window` | event and trading day, -10 to +10 | 5,880 |
 | `option_quotes` | option quote on a window day | 423,084 (262,932 used for the spread) |
+| `option_event_straddle` | the day -1 at-the-money straddle of each event, priced on every day -10 to +10 | 5,880 |
 | `stock_daily` | company and trading day | 49,107 (CRSP daily records, 2004-01-02 to 2024-12-31, with row flags and an S&P 500 membership flag) |
 
 **Scope.** 10 S&P 500 stocks: AAPL, MSFT, JPM, XOM, JNJ, PG, KO, WMT, TSLA and META. Fiscal quarters 2018 to 2024, announcements from February 2018 to February 2025.
@@ -42,7 +43,7 @@ A SQLite database, `group2_options_dataset.sqlite` (about 70 MB), with the schem
 | Compustat (WRDS) | report date of quarterly earnings, CIK |
 | I/B/E/S (WRDS) | announcement date and time of day |
 | SEC EDGAR (free) | 8-K Item 2.02 filings and Exhibit 99.1 press releases (335) |
-| OptionMetrics (WRDS) | stock price, 30 day implied volatility, option bid and ask, 2018 to 2025 |
+| OptionMetrics (WRDS) | stock price, 30 day implied volatility, option bid and ask, 2018 to 2025; the two straddle contracts of each event, followed by contract id |
 | Anthropic API (`claude-sonnet-5-5`) | reading each press release for its date and time of day |
 
 Raw pulls are bounded, saved unchanged in `data/raw/` and never edited. Pull commands need a WRDS login with Duo; EDGAR needs no login. The raw files are not in git. The raw LLM answers are, because the paid step is costly to redo.
@@ -54,12 +55,14 @@ Raw pulls are bounded, saved unchanged in `data/raw/` and never edited. Pull com
 - **Time of day.** I/B/E/S gives the time for all 280 quarters, and it is the source of the final time. The EDGAR 8-K acceptance time falls in the same part of the day for 280 of 280 in the clean rebuild of November 30. The first build had reported 224 of 280 (80%), with every disagreement at JPM and PG. We have not found the cause of that difference, so EDGAR time is used only as a cross-check.
 - **Day 0 for options** is the first session that can react: the announcement day for BMO, the next trading day for AMC.
 - **Option filters.** Near the money (absolute delta 0.40 to 0.60), 7 to 60 days to expiry, bid above zero and offer above bid. A median of 36 quotes per stock-day, 262,932 quotes in total. All 423,084 quotes on window days are kept in `option_quotes`, with a flag for the 262,932 used, so a user can apply a different filter or compute fills.
+- **Straddle.** On day -1, the last close before the news, we pick the first expiry after day 0 and the strike nearest the stock close that has both a call and a put quoted. Those two contracts are then pulled by OptionMetrics contract id, so the same straddle is priced on every day and does not drop out of the data after a big move. All 280 events have one, expiring 1 to 7 days after day 0, with the strike within 0.8% of the close. Days -2 to 0 have usable quotes for all 280 events. Days with no quote, a zero bid, or a split that changes prices are flagged in `status`, not dropped.
 - **LLM enrichment.** The model reads each release text, without the EDGAR filing time, so it is an independent check. 335 releases. A random sample of 30 was checked by hand: date 30 of 30, time of day 29 of 30. Of the 200 releases with a clear answer, 199 fall in the same bucket as EDGAR. 135 releases have timing UNKNOWN, because many releases state no time, and 35 have no date in the text (29 of them TSLA). The step has one known systematic error: 38 AAPL and TSLA releases with a dated same-day call were left UNKNOWN, and one AAPL release was called DURING when it was AMC. It is not corrected. The LLM result is a cross-check, and the final timing comes from I/B/E/S.
-- **Checks that stop the build:** a duplicated key, a row count that differs between a CSV and the database, or a fact row that points to an unknown company. The repository has an automated test suite (109 tests passing on the merged main).
+- **Checks that stop the build:** a duplicated key, a row count that differs between a CSV and the database, or a fact row that points to an unknown company. The repository has an automated test suite (116 tests passing on the merged main on December 1).
 
 ## 5. Recommended uses
 
 - Backtesting single-stock option strategies around earnings, with correct event dates, implied volatility around the event and realistic costs.
+- Pricing an earnings straddle with real bid and offer quotes, which the straddle table supports directly (`make options-trades`).
 - Studying how implied volatility and bid-ask spreads behave before and after an announcement.
 
 **Not recommended**
@@ -71,6 +74,8 @@ Raw pulls are bounded, saved unchanged in `data/raw/` and never edited. Pull com
 
 - **Pilot only.** Ten large, very liquid stocks. Spreads for smaller S&P 500 names will be wider, so the cost numbers are a lower bound.
 - **Event windows only.** Option data, including the quote-level table, covers trading days -10 to +10 around each event, not every day, and only near-the-money options.
+- **Quotes can drop out after a big move.** The quote table keeps options with delta 0.35 to 0.65 on each day, so a contract that a big earnings move pushes outside that range disappears from later days. Only the straddle table follows fixed contracts and avoids this.
+- **The straddle is one contract pair per event, at closing quotes.** There is no hedging, margin or intraday fill. The implied move covers 1 to 7 days to expiry while the actual move covers day 0 only, so the two are not exactly comparable.
 - **Standardized 30 day implied volatility** spreads the event over a month, so it understates the jump in the nearest expiry.
 - **Survivorship.** All ten are current index members. Point-in-time membership is recorded in `stock_daily.in_sp500`, but the pilot has no company that left the index, so exits are not represented.
 - **Timing sources disagree sometimes.** The final time comes from I/B/E/S. Releases that state no time cannot be checked by the LLM.
@@ -85,6 +90,6 @@ The database and its derived tables are deposited in the course Box folder, priv
 
 - **Owners.** Abhi: earnings, integration, options. Xueyun: EDGAR and LLM extraction. Loki: stocks and membership. Nils: documentation.
 - **Rebuild.** `make all` rebuilds every processed table offline from `data/raw` and runs the tests. The raw WRDS files are needed for that, so a fresh checkout first runs the `make *-pull` targets.
-- **Refresh from the sources.** The `make *-pull` targets (WRDS login with Duo) and `make earnings-edgar` (free). The paid LLM step is `make earnings-llm-pull`.
+- **Refresh from the sources.** The `make *-pull` targets (WRDS login with Duo) and `make earnings-edgar` (free). The straddle contracts come from `make options-straddle-pull`, and the trade results from `make options-trades`. The paid LLM step is `make earnings-llm-pull`.
 - **Add stocks or years.** Edit `config/universe.csv` and the window in `.env`, then pull again. Pull and extraction costs grow with the number of companies.
 - **Environment.** Dependencies are pinned in `requirements.lock`.
